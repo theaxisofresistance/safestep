@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 
 from streamlit.testing.v1 import AppTest
 
-from app import MQTTReceiver, current_receiver, database_status, parse_telemetry, validate_log
+from app import connect, MQTTReceiver, current_receiver, database_status, parse_telemetry, validate_log
 
 
 class DashboardTests(unittest.TestCase):
@@ -25,6 +25,17 @@ class DashboardTests(unittest.TestCase):
         with patch('app.get_receiver', return_value=new) as cache:
             self.assertIs(current_receiver(), new)
             cache.clear.assert_not_called()
+
+    def test_neon_pooler_compatible_connection(self):
+        with patch.dict('os.environ', {'DATABASE_URL': 'postgresql://example'}), patch('app.psycopg.connect') as driver:
+            conn = driver.return_value
+            self.assertIs(connect(), conn)
+            self.assertNotIn('options', driver.call_args.kwargs)
+            conn.execute.assert_called_once_with("SET LOCAL statement_timeout = '8s'")
+            conn.execute.side_effect = RuntimeError('timeout setup failed')
+            with self.assertRaises(RuntimeError):
+                connect()
+            conn.close.assert_called_once()
 
     def test_validation(self):
         self.assertEqual(validate_log(dict(roll=1, pitch=2, distance=3, label='NORMAL')), dict(roll=1, pitch=2, distance=3))
@@ -115,14 +126,12 @@ class DashboardTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse_telemetry(payload)
 
-    def test_streamlit_database_and_demo(self):
+    def test_streamlit_database(self):
         status = dict(status='connected', connected=True, ready=True, message='Database connected')
         with patch('app.database_status', return_value=status), patch('app.read_logs', return_value=[dict(roll=1, pitch=2, distance=30)]):
             app = AppTest.from_string('from app import main\nmain()').run(timeout=20)
             self.assertFalse(app.exception)
             self.assertEqual(list(app.dataframe[0].value.columns), ['Roll (°)', 'Pitch (°)', 'Distance (cm)'])
-            app.radio[0].set_value('Demo lokal').run()
-            self.assertFalse(app.exception)
             self.assertEqual(len(app.dataframe[0].value), 1)
 
     def test_manual_save(self):

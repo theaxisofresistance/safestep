@@ -6,7 +6,6 @@ import io
 import json
 import math
 import os
-import random
 import time
 import re
 import threading
@@ -26,7 +25,15 @@ def connect():
     url = os.environ.get('DATABASE_URL')
     if not url:
         raise RuntimeError('DATABASE_URL is not configured')
-    return psycopg.connect(url, connect_timeout=8, options='-c statement_timeout=8000', row_factory=dict_row)
+    conn = psycopg.connect(url, connect_timeout=8, row_factory=dict_row)
+    try:
+        # Neon transaction poolers reject statement_timeout in startup options.
+        # Apply it inside the transaction so the setting cannot leak to another client.
+        conn.execute("SET LOCAL statement_timeout = '8s'")
+    except Exception:
+        conn.close()
+        raise
+    return conn
 
 
 def init_db():
@@ -245,11 +252,9 @@ def main():
     st.title('SafeStep AI')
     st.caption('ESP32 · HC-SR04 · MPU6050 | Monitoring sensor')
     st.caption('Penerima MQTT berjalan otomatis selama aplikasi aktif.')
-    st.session_state.setdefault('demo_rows', [])
 
     with st.sidebar:
         st.header('Sumber data')
-        source = st.radio('Mode', ['Database Neon', 'Demo lokal'])
         refresh = st.toggle('Refresh otomatis (5 detik)', value=True)
         limit = st.selectbox('Jumlah log', [100, 500, 1000])
         st.button('Refresh sekarang')
@@ -259,7 +264,7 @@ def main():
                 st.success('Tabel database siap.')
             except Exception:
                 st.error('Gagal membuat tabel. Periksa DATABASE_URL dan izin database.')
-        st.caption('Demo hanya disimpan selama sesi. Log database berisi roll, pitch, dan distance.')
+        st.caption('Monitoring realtime melalui MQTT. Log tersimpan menggunakan Neon PostgreSQL.')
 
 
     @st.fragment(run_every=30)
@@ -349,19 +354,11 @@ def main():
 
     @st.fragment(run_every=5 if refresh else None)
     def monitoring():
-        if source == 'Demo lokal':
-            st.session_state.demo_rows.insert(0, dict(roll=-1.46 + random.uniform(-4, 4),
-                                                     pitch=25.45 + random.uniform(-6, 6),
-                                                     distance=random.uniform(29, 90)))
-            st.session_state.demo_rows = st.session_state.demo_rows[:1000]
-            rows = st.session_state.demo_rows[:limit]
-            st.info('DEMO · data simulasi, tidak disimpan ke database.')
-        else:
-            try:
-                rows = read_logs(limit)
-            except Exception:
-                st.error('Log tidak dapat dimuat. Periksa koneksi database atau buat tabel terlebih dahulu.')
-                return
+        try:
+            rows = read_logs(limit)
+        except Exception:
+            st.error('Log tidak dapat dimuat. Periksa koneksi database atau buat tabel terlebih dahulu.')
+            return
         if not rows:
             st.info('Belum ada log sensor.')
             return

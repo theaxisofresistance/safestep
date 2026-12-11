@@ -1,5 +1,12 @@
+# Dashboard Streamlit dan tabel/grafik sensor
 streamlit>=1.49,<2
 pandas>=2.2,<3
+
+# Konfigurasi lokal dari .env
 python-dotenv>=1.0,<2
+
+# Koneksi Neon PostgreSQL; binary tidak memerlukan libpq sistem
 psycopg[binary]>=3.2,<4
+
+# Penerima MQTT realtime
 paho-mqtt>=2.1,<3

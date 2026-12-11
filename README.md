@@ -50,7 +50,7 @@ The topic is public: anyone can read or publish data. Change its project suffix 
 - MQTT uses one cached receiver per running app process, shared across browser sessions and reruns. Run one application instance per topic to avoid duplicate inserts; do not also run an old bridge.
 - Logs and CSV contain only Roll (°), Pitch (°), and Distance (cm), with an internal database sequence for ordering. The `sensor_logs` table retains 10,000 rows; existing legacy `telemetry_logs` data is untouched.
 - Database mode refreshes up to 1,000 readings every five seconds and charts the latest 60. The database connection check runs every 30 seconds and can be triggered manually.
-- Demo readings remain in the browser session; a manual input form saves readings to Neon.
+- A manual input form saves sensor readings to Neon.
 - MQTT readings stay in memory (latest reading and 60 chart samples), with the live panel refreshing every second. No MQTT readings are saved to Neon or exported in CSV. Counters reset on restart. Messages arriving while the app is stopped, restarting, or sleeping are not collected.
 - Community Cloud apps without traffic sleep after 12 hours. The integrated MQTT receiver cannot collect data while the hosting process is asleep. For continuous unattended collection, use an always-running host. See https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app .
 - There are no Flask HTTP endpoints.
